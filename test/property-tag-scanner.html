@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>財產標籤掃描</title>
+<meta name="claude:search" content="用手機鏡頭或照片掃描財產標籤上的條碼，記錄編號、時間和地點，再把結果複製回電腦比對。可以先匯入名單，在現場直接看到還沒找到的項目。黃底黑字，外觀像財產標籤。又稱財產盤點、條碼掃描、資產盤點工具。">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'; img-src data: blob:">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14130f);--ink:light-dark(#171612,#f4f1e6);--mute:light-dark(#5a574c,#bdb8a6);--line:light-dark(#c9c5b6,#4b483c);--tag:#f3cf3a;--field:light-dark(#fff,#211f18);--red:light-dark(#a51d10,#ff9c8c);--done:light-dark(#171612,#f4f1e6);--on:light-dark(#fff,#14130f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
+button,input,textarea,.file{font:inherit;color:inherit}
+button,.file{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 18px;border:2px solid var(--ink);border-radius:4px;background:var(--bg);font-weight:700;cursor:pointer}
+button.main{background:var(--done);color:var(--on)}
+input[type=text],textarea{width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--mute);border-radius:4px;background:var(--field);font-size:17px}
+:focus-visible,.file:focus-within{outline:3px solid #1f6fd6;outline-offset:2px}
+main,header>div{max-width:680px;margin:auto;padding:0 16px}
+label{display:block;font-weight:700}small{color:var(--mute);font-size:14px;display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--tag);color:#171612;padding:16px 0 18px}
+h1{margin:0;font-size:32px;line-height:1.1}
+header p{margin:6px 0 14px}
+#stage{position:relative;aspect-ratio:3/2;background:#171612;color:#fff;overflow:hidden;border-radius:4px}
+#stage video{width:100%;height:100%;object-fit:cover;display:block}
+#guide{position:absolute;left:4%;right:4%;top:34%;height:32%;border:3px solid #f3cf3a;border-radius:4px;box-shadow:0 0 0 999px #0007;pointer-events:none}
+#idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center}
+#idle svg{width:min(78%,360px);height:auto;background:#f3cf3a;border-radius:4px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.row>*{flex:1 1 auto}
+header button,header .file{background:#fff;color:#171612;border-color:#171612}header button.main{background:#171612;color:#fff}
+#last{margin:12px 0 0;padding:12px 14px;min-height:52px;background:#fff;color:#171612;font-weight:700;border-radius:4px;overflow-wrap:anywhere}
+#last.good{background:#171612;color:#fff}#last.bad{color:#a51d10;outline:2px solid #a51d10}
+</style>
+<header><div>
+<h1>財產標籤掃描</h1>
+<p>把條碼對進黃框，讀到會震動並自動記下。</p>
+<div id="stage"><video id="video" playsinline muted hidden></video><div id="guide" hidden></div>
+<div id="idle"><svg id="art" viewBox="0 0 360 96" role="img" aria-label="財產標籤條碼示意圖"></svg><button id="start" class="main" type="button" style="background:#f3cf3a;color:#171612;border-color:#f3cf3a">開啟鏡頭掃描</button></div></div>
+<p id="last" role="status">等待掃描</p>
+<div class="row"><button id="stop" type="button" hidden>停止鏡頭</button><button id="torch" type="button" hidden aria-pressed="false">開燈</button>
+<label class="file" id="shoot">改用拍照或選照片<input id="photo" type="file" accept="image/*" multiple style="position:absolute;opacity:0;width:1px;height:1px"></label></div>
+</div></header>
+<style>
+main section{padding:22px 0;border-bottom:1px solid var(--line)}main section:last-child{border:0;padding-bottom:64px}
+h2{margin:0 0 10px;font-size:21px}
+.nums{display:flex;gap:32px;margin:0 0 14px}.nums dt{color:var(--mute);font-size:15px}.nums dd{margin:0;font-size:40px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}.nums .odd dd{color:var(--red)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.tabs button{min-height:44px;padding:4px 14px;border-width:1px}.tabs [aria-pressed=true]{background:var(--done);color:var(--on)}
+ul{list-style:none;margin:0;padding:0}li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+li b{display:block;overflow-wrap:anywhere}li span{color:var(--mute);font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}li button{min-height:44px;padding:4px 12px;border-width:1px;font-weight:400}
+.stack{display:grid;gap:14px}details summary{min-height:44px;padding:8px 0;font-weight:700;cursor:pointer}
+</style>
+<main>
+<section class="stack"><div><label for="place">目前地點</label><input id="place" type="text" maxlength="60" autocomplete="off"><small>可留白。換地方時再改，會記在之後掃到的財產上。</small></div>
+<form id="hand"><label for="code">標籤破損時，手動輸入編號</label><div class="row" style="margin-top:4px"><input id="code" type="text" inputmode="numeric" autocomplete="off" style="flex:1 1 12rem"><button type="submit" style="flex:none">加入</button></div><small>輸入標籤上的整串編號。已匯入名單時，也可以只輸入末幾碼。</small></form></section>
+<section><h2>盤點進度</h2><dl class="nums" id="nums"></dl><div class="tabs" id="tabs" role="group" aria-label="顯示哪些項目"></div><ul id="list"></ul></section>
+<section><h2>傳回電腦</h2><p style="margin:0 0 10px">複製後用公務信箱等方式傳到電腦，再貼到外掛「掃描盤點」的「貼上手機掃描結果」。</p><div class="row" style="margin-top:0"><button id="copy" class="main" type="button">複製全部結果</button></div><textarea id="text" rows="4" readonly hidden aria-label="掃描結果" style="margin-top:12px"></textarea></section>
+<section><details id="more"><summary>匯入名單，在現場看還缺哪幾筆</summary><div class="stack"><p style="margin:0">在外掛按「下載手機名單」，再把檔案傳到手機。名單只有編號和名稱，存在這支手機的瀏覽器裡。</p><div><label for="names">選擇名單檔案</label><input id="names" type="file" accept=".txt,text/plain" style="max-width:100%;min-height:48px"></div><div><label for="paste">或貼上名單內容</label><textarea id="paste" rows="3"></textarea><div class="row"><button id="load" type="button">匯入貼上的名單</button></div></div></div></details>
+<details><summary>清除這支手機上的資料</summary><p style="margin:0 0 10px">會刪除掃描結果和名單。請先確認已經傳回電腦。</p><button id="wipe" type="button">清除全部資料</button></details>
+<p style="color:var(--mute);font-size:15px;margin-bottom:0">影像只在手機上辨識，不會上傳或保存。掃描結果存在這個瀏覽器裡，清除瀏覽資料後會消失；90 天沒有更新，下次開啟時會自動刪除。</p></section>
+</main>
+<script>
+/* 財產標籤條碼辨識（Code 39）。不使用第三方套件，影像只在本機處理。
+   作法：沿條碼方向取樣並平均多列，再把每個字元與樣板比對，因此細線模糊或顏色淡時仍可讀。 */
+'use strict';
+const Label39 = (() => {
+  // 9 個元素（黑白交錯），1 為寬
+  const PAT = { 0: '000110100', 1: '100100001', 2: '001100001', 3: '101100000', 4: '000110001', 5: '100110000', 6: '001110000', 7: '000100101', 8: '100100100', 9: '001100100', '-': '010000101', '*': '010010100' };
+  const K = 60;
+  /** 財產標籤：3 碼 - 11 碼 - 9 碼。系統編號為後 20 碼。 */
+  const FORMAT = /^(\d{3})-(\d{11})-(\d{9})$/;
+  const assetId = text => { const m = FORMAT.exec(text); return m ? m[2] + m[3] : null; };
+
+  const norm = a => { let m = 0; for (const v of a) m += v; m /= a.length; let s = 0; for (let i = 0; i < a.length; i++) { a[i] -= m; s += a[i] * a[i]; } s = Math.sqrt(s) || 1; for (let i = 0; i < a.length; i++) a[i] /= s; return a; };
+  // 樣板：寬窄比 r，模糊程度 sig（以窄線寬為單位）
+  const make = (r, sig) => {
+    const width = 6 + 3 * r, out = {};
+    for (const [ch, pat] of Object.entries(PAT)) {
+      const edges = []; let x = 0;
+      [...pat].forEach((b, i) => { const w = b === '1' ? r : 1; if (i % 2 === 0) edges.push([x, x + w]); x += w; });
+      const t = new Float32Array(K);
+      for (let k = 0; k < K; k++) { const c = (k + .5) / K * width; let v = 0; for (const [a, b] of edges) v += .5 * (Math.tanh(1.2 * (c - a) / sig) - Math.tanh(1.2 * (c - b) / sig)); t[k] = -v; }
+      out[ch] = norm(t);
+    }
+    return { r, width, syms: Object.entries(out) };
+  };
+  const SETS = [3, 2.5, 2].flatMap(r => [.35, .7].map(s => make(r, s)));
+
+  const at = (p, x) => { const i = Math.floor(x); if (i < 0 || i + 1 >= p.length) return NaN; const f = x - i; return p[i] * (1 - f) + p[i + 1] * f; };
+  const LIMIT = { fit: .85, drop: .08, gap: .1, dim: .7 };
+  let power = 0;
+  const buf = new Float32Array(K);
+  const grab = (p, x, len) => { let s = 0; for (let k = 0; k < K; k++) { const v = at(p, x + (k + .5) / K * len); if (v !== v) return false; buf[k] = v; s += v; } s /= K; let e = 0; for (let k = 0; k < K; k++) { buf[k] -= s; e += buf[k] * buf[k]; } e = Math.sqrt(e); power = e; if (e < 12) return false; for (let k = 0; k < K; k++) buf[k] /= e; return true; };
+  const dot = t => { let s = 0; for (let k = 0; k < K; k++) s += buf[k] * t[k]; return s; };
+
+  /** 找出條碼在剖面上的範圍 */
+  const extent = p => {
+    const n = p.length, w = Math.max(8, Math.round(n / 40)), e = new Float32Array(n);
+    let s = 0; for (let i = 1; i < n; i++) { s += Math.abs(p[i] - p[i - 1]); if (i > w) s -= Math.abs(p[i - w] - p[i - w - 1]); e[i] = s; }
+    const top = Float32Array.from(e).sort()[Math.floor(n * .9)], cut = top * .35; if (top < w * 1.5) return null;
+    let best = null, a = -1; for (let i = 0; i <= n; i++) { if (i < n && e[i] > cut) { if (a < 0) a = i; } else if (a >= 0) { if (!best || i - a > best[1] - best[0]) best = [a, i]; a = -1; } }
+    return best && best[1] - best[0] > n * .2 ? [Math.max(0, best[0] - w), Math.min(n - 1, best[1])] : null;
+  };
+
+  const track = (p, set, x, u) => {
+    let text = ''; const fit = [], gap = [], ink = [];
+    for (let i = 0; i < 27; i++) {
+      let b = null;
+      for (const f of [.985, 1, 1.015]) for (const dx of i ? [-.6, -.3, 0, .3, .6] : [0]) {
+        const uu = u * f, xx = x + dx * u; if (!grab(p, xx, set.width * uu)) continue;
+        let s1 = -1, s2 = -1, c = ''; for (const [ch, t] of set.syms) { const s = dot(t); if (s > s1) { s2 = s1; s1 = s; c = ch; } else if (s > s2) s2 = s; }
+        if (!b || s1 > b.s) b = { e: power, s: s1, gap: s1 - s2, c, x: xx, u: uu };
+      }
+      if (!b || b.s < .6 || (i === 0 || i === 26) !== (b.c === '*')) return null;
+      if (i && i < 26) text += b.c;
+      fit.push(b.s); gap.push(b.gap); ink.push(b.e);
+      u = u * .6 + b.u * .4; x = b.x + (set.width + 1) * u;
+    }
+    if (!FORMAT.test(text)) return null;
+    // 刮傷或遮住的字元，吻合度或深淺會和同一枚標籤的其他字元明顯不同：寧可讀不到，也不猜。
+    const mid = a => [...a].sort((x, y) => x - y)[a.length >> 1], fm = mid(fit), im = mid(ink), low = Math.min(...fit);
+    const sound = low >= LIMIT.fit && low >= fm - LIMIT.drop && Math.min(...gap) >= LIMIT.gap && ink.every(e => e > im * LIMIT.dim && e < im / LIMIT.dim);
+    return { text, score: low, sound };
+  };
+  const decodeLine = p => {
+    const ex = extent(p); if (!ex) return null;
+    let best = null; const L = ex[1] - ex[0];
+    for (const set of SETS) {
+      const total = 27 * set.width + 26, cand = [];
+      for (let f = .86; f <= 1.06; f += .02) { const u = L * f / total; if (u < 1) continue;
+        for (let d = -4; d <= 14; d += .5) { const x = ex[0] + d * u; if (!grab(p, x, set.width * u)) continue; const s = dot(set.syms.find(q => q[0] === '*')[1]); if (s > .7) cand.push([s, x, u]); } }
+      cand.sort((a, b) => b[0] - a[0]);
+      for (const [, x, u] of cand.slice(0, 8)) { const r = track(p, set, x, u); if (r && (!best || r.sound > best.sound || (r.sound === best.sound && r.score > best.score))) best = r; }
+    }
+    return best;
+  };
+
+  /** 沿角度 deg、通過 (cx, cy) 的線取樣，並沿垂直方向平均 2*half+1 列 */
+  const profile = (img, ch, cy, deg, half) => {
+    const { width: W, height: H, data } = img, t = Math.tan(deg * Math.PI / 180), n = W, p = new Float32Array(n);
+    for (let j = -half; j <= half; j++) for (let x = 0; x < n; x++) {
+      const y = Math.round(cy + (x - W / 2) * t + j * 2), xs = Math.min(W - 1, Math.max(0, Math.round(x - j * 2 * t)));
+      const i = (Math.min(H - 1, Math.max(0, y)) * W + xs) * 4;
+      p[x] += ch === 3 ? (data[i] * 3 + data[i + 1] * 6 + data[i + 2]) / 10 : data[i + ch];
+    }
+    for (let x = 0; x < n; x++) p[x] /= 2 * half + 1;
+    return p;
+  };
+  /** 讀取一張影像。命中後再讀上下相鄰的線；至少 need 條結果相同、且明顯多於其他結果，才回傳。 */
+  const read = (img, { need = 3, rows = 16, angles = [0, -2, 2, -4, 4], channels = [3, 0, 2], flip = false, ms = 1e9 } = {}) => {
+    const votes = new Map(), half = Math.max(1, Math.round(img.height / 250)), end = performance.now() + ms, step = half * 2 + 1;
+    const line = (ch, y, a, back) => { const p = profile(img, ch, y, a, half); const r = decodeLine(back ? p.reverse() : p); if (r?.sound) votes.set(r.text, (votes.get(r.text) || 0) + 1); return r; };
+    const winner = () => { const s = [...votes].sort((x, y) => y[1] - x[1]); return s[0] && s[0][1] >= need + 2 * (s[1]?.[1] || 0) ? { text: s[0][0], id: assetId(s[0][0]), votes: s[0][1] } : null; };
+    for (const a of angles) for (const ch of channels) for (let i = 0; i < rows; i++) for (const back of flip ? [false, true] : [false]) {
+      if (performance.now() > end) return null;
+      const y = (i + .5) / rows * img.height;
+      if (!line(ch, y, a, back)?.sound) continue;
+      for (const k of [-1, 1, -2, 2, -3, 3]) line(ch, y + k * step, a, back);
+      const w = winner(); if (w) return w;
+    }
+    return null;
+  };
+  return { read, assetId, FORMAT, profile, decodeLine };
+})();
+
+{
+const $=i=>document.getElementById(i),el=(t,p={},...c)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(p))k==='on'?e.addEventListener('click',v):e.setAttribute(k,v);e.append(...c);return e};
+const KEY='asset-scan-v1',KEEP=90*864e5,clean=s=>String(s??'').replace(/[\p{Cc}\p{Cf}\s]+/gu,' ').trim();
+let S={hits:{},names:{},place:''},view='',stream=null,busy=false,seen=null,seenAt=0,saveOk=true,audio=null;
+/* 保存的資料一律重新檢查：編號必須是 20 碼數字，時間必須合理，文字去除控制字元；滿 90 天沒更新就刪除 */
+const okId=k=>/^\d{20}$/.test(k),isObj=o=>!!o&&typeof o==='object'&&!Array.isArray(o);
+try{const s=JSON.parse(localStorage.getItem(KEY));if(isObj(s)){
+ if(Number.isFinite(s.saved)&&Date.now()-s.saved>KEEP)localStorage.removeItem(KEY);
+ else{for(const[k,h]of Object.entries(isObj(s.hits)?s.hits:{}))if(okId(k)&&isObj(h)&&Number.isFinite(h.at)&&h.at>0&&h.at<Date.now()+864e5)S.hits[k]={at:h.at,place:clean(h.place).slice(0,60)};
+  for(const[k,n]of Object.entries(isObj(s.names)?s.names:{}))if(okId(k)&&typeof n==='string')S.names[k]=clean(n).slice(0,80);
+  if(typeof s.place==='string')S.place=clean(s.place).slice(0,60)}}}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({...S,saved:Date.now()}));saveOk=true}catch{saveOk=false}};
+const CODE=/(?<!\d)(?:\d{3}-?)?(\d{7})-?(\d{4})-?(\d{9})(?!\d)/;
+const toId=t=>{const m=CODE.exec(String(t).replace(/[\uff01-\uff5e]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0)).replace(/[\u2010-\u2015\u2212]/g,'-'));return m?m[1]+m[2]+m[3]:null};
+const say=(t,k='')=>{$('last').className=k;$('last').textContent=t+(saveOk?'':'（注意：這個瀏覽器無法保存資料，請在關閉前複製結果。）')};
+const beep=good=>{try{navigator.vibrate?.(good?60:[80,60,80])}catch{}try{audio??=new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=good?880:240;g.gain.value=.1;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+(good?.1:.3))}catch{}};
+const has=()=>Object.keys(S.names).length>0,odd=id=>has()&&!(id in S.names),label=id=>S.names[id]||(has()?'不在名單':'');
+const add=(id,at=Date.now())=>{const again=id in S.hits;if(!again){S.hits[id]={at,place:clean(S.place).slice(0,60)};save();paint()}
+ if(odd(id)){say(`${id} 不在名單上，仍已記下。`,'bad');beep(false)}else{say(`${again?'先前已掃過':'已記下'}：${label(id)?label(id)+' ':''}${id}`,'good');beep(true)}};
+const pad=n=>String(n).padStart(2,'0'),when=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+const paint=()=>{const ids=Object.keys(S.hits).sort((a,b)=>S.hits[b].at-S.hits[a].at),left=Object.keys(S.names).filter(i=>!(i in S.hits)),bad=ids.filter(odd),good=ids.filter(i=>!odd(i));
+ const N=has()?[['已找到',good.length],['還沒找到',left.length],['不在名單',bad.length]]:[['已掃描',ids.length]];
+ $('nums').replaceChildren(...N.map(([k,v])=>el('div',k==='不在名單'&&v?{class:'odd'}:{},el('dt',{},k),el('dd',{},String(v)))));
+ const T=has()?[['left','還沒找到',left],['found','已找到',good],['odd','不在名單',bad]]:[['found','已掃描',ids]];if(!T.some(t=>t[0]===view))view=T[0][0];
+ $('tabs').hidden=!has();$('tabs').replaceChildren(...T.map(([v,t])=>el('button',{type:'button','aria-pressed':String(v===view),on(){view=v;paint();$('tabs').querySelector('[aria-pressed=true]').focus()}},t)));
+ const cur=T.find(t=>t[0]===view)[2];
+ $('list').replaceChildren(...(cur.length?cur.slice(0,300).map(id=>{const h=S.hits[id];return el('li',{},el('div',{},el('b',{},label(id)||id),el('span',{},[label(id)?id:'',h?when(h.at):'',h?.place].filter(Boolean).join('　'))),h?el('button',{type:'button','aria-label':'刪除 '+id,on(){delete S.hits[id];save();paint();say('已刪除 '+id)}},'刪除'):el('button',{type:'button','aria-label':'標記找到 '+id,on(){add(id)}},'標記找到'))}).concat(cur.length>300?[el('li',{},el('div',{},`只顯示前 300 筆，共 ${cur.length} 筆。`))]:[]):[el('li',{},el('div',{},view==='left'?'名單上的財產都找到了。':'還沒有資料。'))]));
+};
+const out=()=>['財產盤點 掃描結果',...Object.entries(S.hits).sort((a,b)=>a[1].at-b[1].at).map(([id,h])=>`${id}\t${new Date(h.at).toISOString()}\t${h.place}`)].join('\n');
+
+/* 鏡頭：只取黃框範圍辨識，連續兩次讀到相同編號才記下 */
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});let turn=0;
+const loop=()=>{if(!stream)return;const v=$('video');if(v.videoWidth&&!busy){
+ const vw=v.videoWidth,vh=v.videoHeight,bw=v.clientWidth,bh=v.clientHeight,k=Math.max(bw/vw,bh/vh),w=bw*.92/k,h=bh*.32/k,s=Math.min(1,1100/w);
+ cv.width=Math.round(w*s);cv.height=Math.round(h*s);cx.drawImage(v,(vw-w)/2,(vh-h)/2,w,h,0,0,cv.width,cv.height);
+ const r=Label39.read(cx.getImageData(0,0,cv.width,cv.height),{rows:6,angles:[[0,-2,2],[0,-4,4]][turn++%2],channels:[[3],[0]][(turn>>1)%2],need:3,ms:220});
+ if(r){const now=Date.now();if(r.id===seen?.id){seen.n++;if(seen.n===2)add(r.id)}else if(!seen||now-seenAt>150)seen={id:r.id,n:1};seenAt=now}
+ else if(seen&&Date.now()-seenAt>2500)seen=null}
+ setTimeout(loop,60)};
+const close=()=>{stream?.getTracks().forEach(t=>t.stop());stream=null;seen=null;$('video').srcObject=null;for(const i of['video','guide','stop','torch'])$(i).hidden=true;$('idle').hidden=false};
+$('start').onclick=async()=>{try{if(!navigator.mediaDevices?.getUserMedia)throw Object.assign(new Error,{name:'NotFoundError'});
+ $('start').disabled=true;say('正在開啟鏡頭…');stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+ const v=$('video');v.srcObject=stream;v.hidden=$('guide').hidden=$('stop').hidden=false;$('idle').hidden=true;await v.play();
+ const t=stream.getVideoTracks()[0];t.onended=close;try{await t.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch{}
+ $('torch').hidden=!t.getCapabilities?.().torch;$('torch').setAttribute('aria-pressed','false');say('請把條碼對進黃框，讓條碼佔滿框的寬度。');loop();
+}catch(e){close();say(e.name==='NotFoundError'?'這裡不能使用鏡頭，請按「改用拍照或選照片」。':'鏡頭沒有開啟。請允許使用相機，或改用手機的 Safari、Chrome 開啟；也可以按「改用拍照或選照片」。','bad')}finally{$('start').disabled=false}};
+$('stop').onclick=()=>{close();say('鏡頭已停止。')};
+$('torch').onclick=async()=>{const on=$('torch').getAttribute('aria-pressed')!=='true';try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:on}]});$('torch').setAttribute('aria-pressed',String(on));$('torch').textContent=on?'關燈':'開燈'}catch{$('torch').hidden=true}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)close()});
+
+$('photo').onchange=async()=>{const files=[...$('photo').files];let n=0;const bad=[];if(!files.length)return;busy=true;
+ for(const[i,f]of files.entries()){say(`正在讀照片 ${i+1} / ${files.length}…`);await new Promise(r=>setTimeout(r,40));let hit=null;
+  try{if(f.size>4e7)throw 0;const b=await createImageBitmap(f),s=Math.min(1,1900/Math.max(b.width,b.height));
+   for(const t of[0,1]){cv.width=Math.round((t?b.height:b.width)*s);cv.height=Math.round((t?b.width:b.height)*s);if(t){cx.translate(cv.width,0);cx.rotate(Math.PI/2)}cx.drawImage(b,0,0,b.width*s,b.height*s);
+    hit=Label39.read(cx.getImageData(0,0,cv.width,cv.height),{rows:90,flip:true,angles:[0,-3,3],channels:[3,0],ms:7000});if(hit)break}b.close()}catch{}
+  if(hit){add(hit.id);n++}else bad.push(i+1)}
+ busy=false;$('photo').value='';if(files.length>1||bad.length)say(`讀到 ${n} 張${bad.length?`，第 ${bad.join('、')} 張讀不到。請靠近一點、拍正，讓條碼清楚。`:'。'}`,bad.length?'bad':'good')};
+
+$('place').value=S.place;$('place').oninput=()=>{S.place=$('place').value;save()};
+$('hand').onsubmit=e=>{e.preventDefault();const t=$('code').value,id=toId(t),tail=t.replace(/\D/g,'');if(id){add(id);$('code').value='';return}
+ const m=tail.length>2?Object.keys(S.names).filter(i=>i.endsWith(tail)):[];if(m.length===1){add(m[0]);$('code').value=''}else say(m.length?`末碼 ${tail} 有 ${m.length} 筆，請多輸入幾碼。`:'編號不完整。請輸入標籤上的整串數字。','bad')};
+const take=t=>{if(t.length>2e6){say('名單檔案太大，請確認選的是手機名單。','bad');return}const m={};for(const l of String(t).split(/\r?\n/).slice(0,5000)){const id=toId(l);if(id)m[id]=clean(l.split('\t')[1]).slice(0,80)||'未填名稱'}const n=Object.keys(m).length;if(!n){say('名單裡沒有財產編號，請確認檔案。','bad');return}S.names=m;view='left';save();paint();$('paste').value='';say(`已匯入 ${n} 筆名單。`,'good')};
+$('names').onchange=async()=>{const f=$('names').files[0];if(f){if(f.size>2e6)say('名單檔案太大，請確認選的是手機名單。','bad');else take(await f.text())}$('names').value=''};$('load').onclick=()=>take($('paste').value);
+$('copy').onclick=async()=>{const n=Object.keys(S.hits).length;if(!n){say('還沒有掃描結果。','bad');return}const t=out();$('text').value=t;$('text').hidden=false;try{await navigator.clipboard.writeText(t);$('copy').textContent=`已複製 ${n} 筆`;setTimeout(()=>$('copy').textContent='複製全部結果',2500)}catch{$('text').focus();$('text').select();$('copy').textContent='請長按下方文字複製'}};
+let armed=0;$('wipe').onclick=()=>{if(Date.now()-armed>6000){armed=Date.now();$('wipe').textContent='再按一次，確定清除';setTimeout(()=>$('wipe').textContent='清除全部資料',6000);return}armed=0;S={hits:{},names:{},place:''};$('place').value='';$('text').value='';$('text').hidden=true;save();paint();$('wipe').textContent='清除全部資料';say('資料已清除。')};
+{let x=16,d='';const pat='nwnnwnwnnwnnwnnnnwwnnwnnnnwnnnwwnnnnwnwnnwnnnnnwwnnnwnnnwwnnnnwwnnwnnnwnnwnwnnwnnwnnnnwwnnwnnwnwnnnnwnwnnwnwn';[...pat].forEach((c,i)=>{const w=c==='w'?4.4:1.8;if(i%2===0)d+=`M${x} 14h${w}v68h-${w}z`;x+=w});const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);p.setAttribute('fill','#171612');$('art').append(p);$('art').setAttribute('viewBox',`0 0 ${Math.round(x+16)} 96`)}
+paint();
+}
+</script>
+</body></html>
