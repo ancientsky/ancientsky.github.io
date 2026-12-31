@@ -1,7 +1,7 @@
 /* 財產標籤掃描：離線使用。
    只快取本資料夾內的固定檔案；掃描結果與照片不經過這裡，也不會被快取。 */
 'use strict';
-const PREFIX = 'property-tag-scanner-', CACHE = PREFIX + '0132ffce19f5';
+const PREFIX = 'property-tag-scanner-', CACHE = PREFIX + 'ffd5880977a6';
 const FILES = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-180.png'];
 const KNOWN = new Set(FILES.map(f => new URL(f, self.registration.scope).href));
 
