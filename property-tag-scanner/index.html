@@ -56,6 +56,14 @@ header button,header .file{background:#fff;color:#171612;border-color:#171612}he
 <label class="file" id="shoot">改用拍照或選照片<input id="photo" type="file" accept="image/*" multiple style="position:absolute;opacity:0;width:1px;height:1px"></label></div>
 </div></header>
 <style>
+#names{display:block;width:100%;padding:8px 0;margin:4px 0 8px;font-size:16px}
+#names::file-selector-button{font:inherit;min-height:46px;padding:8px 12px;border:2px solid var(--ink);border-radius:4px;background:var(--done);color:var(--on);cursor:pointer}
+#readFile,#openTxt,#stopWait{width:100%}
+#openTxt,#stopWait{margin:10px 0 12px}
+#alternate{margin-top:16px}
+#note,#importResult{overflow-wrap:anywhere;padding:12px 14px;border:2px solid;font-weight:700;margin:0 0 12px;scroll-margin:16px}
+#note.bad{color:var(--red)}
+#importResult{background:var(--tag);color:#171612;margin-bottom:12px;scroll-margin-top:64px}
 main section{padding:22px 0;border-bottom:1px solid var(--line)}main section:last-child{border:0;padding-bottom:64px}
 h2{margin:0 0 10px;font-size:21px}
 .nums{display:flex;gap:32px;margin:0 0 14px}.nums dt{color:var(--mute);font-size:15px}.nums dd{margin:0;font-size:40px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums}.nums .odd dd{color:var(--red)}
@@ -67,12 +75,33 @@ li b{display:block;overflow-wrap:anywhere}li span{color:var(--mute);font-size:15
 <main>
 <section class="stack"><div><label for="place">目前地點</label><input id="place" type="text" maxlength="60" autocomplete="off"><small>可留白。換地方時再改，會記在之後掃到的財產上。</small></div>
 <form id="hand"><label for="code">標籤破損時，手動輸入編號</label><div class="row" style="margin-top:4px"><input id="code" type="text" inputmode="numeric" autocomplete="off" style="flex:1 1 12rem"><button type="submit" style="flex:none">加入</button></div><small>輸入標籤上的整串編號。已匯入名單時，也可以只輸入末幾碼。</small></form></section>
-<section><h2>盤點進度</h2><dl class="nums" id="nums"></dl><div class="tabs" id="tabs" role="group" aria-label="顯示哪些項目"></div><ul id="list"></ul></section>
+<section><h2>盤點進度</h2><p id="importResult" hidden></p><dl class="nums" id="nums"></dl><div class="tabs" id="tabs" role="group" aria-label="顯示哪些項目"></div><ul id="list"></ul></section>
 <section><h2>傳回電腦</h2><p style="margin:0 0 10px">複製後用公務信箱等方式傳到電腦，再貼到外掛「掃描盤點」的「貼上手機掃描結果」。</p><div class="row" style="margin-top:0"><button id="copy" class="main" type="button">複製全部結果</button></div><textarea id="text" rows="4" readonly hidden aria-label="掃描結果" style="margin-top:12px"></textarea></section>
 <section id="pwa" hidden><h2>安裝到手機</h2><p id="how" style="margin:0 0 10px"></p><button id="install" class="main" type="button" hidden>安裝</button><small style="margin-top:8px">安裝後可從主畫面開啟，沒有網路也能掃描。</small></section>
-<section><details id="more"><summary>匯入名單，在現場看還缺哪幾筆</summary><div class="stack"><p style="margin:0">最簡單的方式：在電腦的外掛按「用 QR code 傳名單到手機」，再按下面的按鈕，用鏡頭對準電腦螢幕。</p><button class="main" id="beam" type="button">用鏡頭接收名單</button><p style="margin:0">不能用鏡頭時，也可以選外掛下載的「手機名單」文字檔（.txt）。多數手機不能在這裡選 Excel 檔，清冊請改用上面的 QR code。名單只有編號和名稱，存在這支手機的瀏覽器裡。</p><label class="file">選擇手機名單（.txt）<input id="names" type="file" accept=".txt,text/plain" style="position:absolute;opacity:0;width:1px;height:1px"></label><p id="note" role="status" hidden style="margin:0;padding:12px 14px;border:2px solid;font-weight:700"></p><div><label for="paste">或貼上名單內容</label><small style="display:block">選不到檔案時，用試算表 App 打開清冊，複製「編號」和「名稱」兩欄，貼在這裡。</small><textarea id="paste" rows="3"></textarea><div class="row"><button id="load" type="button">匯入貼上的名單</button></div></div></div></details>
+<section><details id="more"><summary>匯入名單，在現場看還缺哪幾筆</summary>
+<div class="stack">
+  <p style="margin:0">最簡單的方式：在電腦的外掛按「用 QR code 傳名單到手機」，再按下面的按鈕，用鏡頭對準電腦螢幕。</p>
+  <button class="main" id="beam" type="button">用鏡頭接收名單</button>
+  <div>
+    <strong>不能用鏡頭時，改用檔案</strong>
+    <small id="pickHint">先把外掛下載的「手機名單」（.txt）存到手機的「下載」資料夾，選取後會自動匯入。新名單會取代舊名單，已掃描的紀錄會保留。</small>
+    <small id="initWarning" style="color:var(--red)">如果這行字一直沒有消失，請改用新版 Chrome 或 Safari 開啟這個網頁。</small>
+    <button class="main" type="button" id="openTxt" hidden>直接開啟名單檔案</button>
+    <button type="button" id="stopWait" hidden>停止等待</button>
+    <p id="note" role="status" aria-live="polite" hidden></p>
+    <small id="alternate" hidden>直接開啟沒有反應時，請改用下方的一般選檔。</small>
+    <label for="names">一般選檔（.txt）</label>
+    <input id="names" type="file" accept=".txt,text/plain" aria-describedby="pickHint">
+    <button id="readFile" type="button">讀取所選檔案</button>
+  </div>
+  <div><label for="paste">或貼上名單內容</label>
+    <small>也可以直接複製手機名單全文，或從試算表複製「編號」和「名稱」兩欄。</small>
+    <textarea id="paste" rows="3"></textarea>
+    <div class="row"><button id="load" type="button">匯入貼上的名單</button></div>
+  </div>
+</div></details>
 <details><summary>清除這支手機上的資料</summary><p style="margin:0 0 10px">會刪除掃描結果和名單。請先確認已經傳回電腦。</p><button id="wipe" type="button">清除全部資料</button></details>
-<p style="color:var(--mute);font-size:15px;margin-bottom:0">影像只在手機上辨識，不會上傳或保存。掃描結果存在這個瀏覽器裡，清除瀏覽資料後會消失；90 天沒有更新，下次開啟時會自動刪除。<br>版本 2.3.1</p></section>
+<p style="color:var(--mute);font-size:15px;margin-bottom:0">影像只在手機上辨識，不會上傳或保存。掃描結果存在這個瀏覽器裡，清除瀏覽資料後會消失；90 天沒有更新，下次開啟時會自動刪除。<br>版本 2.4.0</p></section>
 </main>
 <!-- zxing-wasm 3.1.9（MIT）https://github.com/Sec-ant/zxing-wasm，內含 zxing-cpp（Apache-2.0）https://github.com/zxing-cpp/zxing-cpp。未修改，已內嵌，不需連線。 -->
 <script type="text/plain" id="zxing">
@@ -552,11 +581,12 @@ try{const s=JSON.parse(localStorage.getItem(KEY));if(isObj(s)){
   for(const[k,n]of Object.entries(isObj(s.names)?s.names:{}))if(okId(k)&&typeof n==='string')S.names[k]=clean(n).slice(0,80);
   if(typeof s.place==='string')S.place=clean(s.place).slice(0,60)}}}catch{}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({...S,saved:Date.now()}));saveOk=true}catch{saveOk=false}};
-const CODE=/(?<!\d)(?:\d{3}-?)?(\d{7})-?(\d{4})-?(\d{9})(?!\d)/;
+const CODE=/(?:^|[^0-9])(?:\d{3}-?)?(\d{7})-?(\d{4})-?(\d{9})(?!\d)/;
 const toId=t=>{const m=CODE.exec(String(t).replace(/[\uff01-\uff5e]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0)).replace(/[\u2010-\u2015\u2212]/g,'-'));return m?m[1]+m[2]+m[3]:null};
 const say=(t,k='')=>{$('last').className=k;$('last').textContent=t+(saveOk?'':'（注意：這個瀏覽器無法保存資料，請在關閉前複製結果。）')};
 const beep=good=>{try{navigator.vibrate?.(good?60:[80,60,80])}catch{}try{audio??=new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=good?880:240;g.gain.value=.1;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+(good?.1:.3))}catch{}};
-const has=()=>Object.keys(S.names).length>0,odd=id=>has()&&!(id in S.names),label=id=>S.names[id]||(has()?'不在名單':'');
+let hasNames=Object.keys(S.names).length>0;
+const has=()=>hasNames,odd=id=>has()&&!(id in S.names),label=id=>S.names[id]||(has()?'不在名單':'');
 const add=(id,at=Date.now())=>{$('yes').hidden=true;const again=id in S.hits;if(!again){S.hits[id]={at,place:clean(S.place).slice(0,60)};save();paint()}
  if(odd(id)){say(`${id} 不在名單上，仍已記下。`,'bad');beep(false)}else{say(`${again?'先前已掃過':'已記下'}：${label(id)?label(id)+' ':''}${id}`,'good');beep(true)}};
 const pad=n=>String(n).padStart(2,'0'),when=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
@@ -581,7 +611,7 @@ const HEAD=/^NTPQ1 ([0-9a-f]{8}) (\d{1,3})\/(\d{1,3})\n/,sum=s=>{let x=0x811c9dc
 const receive=t=>{const m=HEAD.exec(t);if(!m||!beam)return false;const i=+m[2],n=+m[3];if(!i||i>n||t.length>2000)return false;if(beam.key!==m[1]||beam.n!==n){beam.key=m[1];beam.n=n;beam.parts=new Map()}
  if(!beam.parts.has(i)){beam.parts.set(i,t.slice(m[0].length));beam.at=Date.now();try{navigator.vibrate?.(30)}catch{}say(`正在接收名單：已收到 ${beam.parts.size} 張，共 ${n} 張。請繼續對準螢幕。`)}
  if(beam.parts.size===n){const all=Array.from({length:n},(_,k)=>beam.parts.get(k+1)).join('\n');if(sum(all)!==beam.key){beam.parts=new Map();beam.key='';say('名單內容不完整，正在重新接收。','bad');return true}
-  const list={};for(const l of all.split('\n')){const[name,ids='']=l.split('\t');for(const id of ids.split(' '))put(list,toId(id),name)}beam=null;close();load(list);$('last').scrollIntoView({block:'center'})}return true};
+  const list=new Map();for(const l of all.split('\n')){const[name,ids='']=l.split('\t');for(const id of ids.split(' '))put(list,toId(id),name)}beam=null;close();load(Object.fromEntries(list))}return true};
 let native=null;(async()=>{try{if('BarcodeDetector'in window&&(await BarcodeDetector.getSupportedFormats()).includes('code_39'))native=new BarcodeDetector({formats:['code_39']})}catch{}})();
 const FULL=/^\*?(\d{3}-\d{11}-\d{9})\*?$/,idOf=t=>{const m=FULL.exec(clean(t));return m?toId(m[1]):null};
 const inside=async(c,w=c.width,h=c.height)=>{if(!native)return[];try{return(await native.detect(c)).map(b=>({by:'native',id:idOf(b.rawValue),pts:b.cornerPoints?.map(p=>[p.x/w,p.y/h])})).filter(b=>b.id)}catch{return[]}};
@@ -620,8 +650,8 @@ const begin=async()=>{try{if(!navigator.mediaDevices?.getUserMedia)throw Object.
  const size=()=>{$('info').textContent=`鏡頭 ${v.videoWidth}×${v.videoHeight}${native?'　內建辨識':''}`};size();v.onresize=size;
  $('torch').hidden=!can.torch;$('torch').setAttribute('aria-pressed','false');$('torch').textContent='開燈';okAt=Date.now();say(beam?'請對準電腦螢幕上的 QR code，讓整個方塊都在畫面裡。':'請把條碼或編號放進畫面，任何方向都可以。');loop();quick();
 }catch(e){close();say(e.name==='NotFoundError'?'這裡不能使用鏡頭，請按「改用拍照或選照片」。':'鏡頭沒有開啟。請允許使用相機，或改用手機的 Safari、Chrome 開啟；也可以按「改用拍照或選照片」。','bad')}finally{$('start').disabled=false}};
-$('start').onclick=()=>{beam=null;begin()};
-$('beam').onclick=async()=>{close();beam={key:'',n:0,parts:new Map(),at:Date.now()};$('stage').scrollIntoView({block:'start'});await begin()};
+$('start').onclick=()=>{endDirect();finish();beam=null;begin()};
+$('beam').onclick=async()=>{endDirect();finish();close();beam={key:'',n:0,parts:new Map(),at:Date.now()};$('stage').scrollIntoView({block:'start'});await begin()};
 $('stop').onclick=()=>{close();say('鏡頭已停止。')};
 $('torch').onclick=async()=>{const on=$('torch').getAttribute('aria-pressed')!=='true';try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:on}]});$('torch').setAttribute('aria-pressed',String(on));$('torch').textContent=on?'關燈':'開燈'}catch{$('torch').hidden=true}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)close()});
@@ -638,10 +668,36 @@ $('place').value=S.place;$('place').oninput=()=>{S.place=$('place').value;save()
 $('ok').onclick=()=>{const id=toId($('code').value);$('yes').hidden=true;$('code').value='';asked='';if(id)add(id)};$('no').onclick=()=>{$('yes').hidden=true;$('code').value='';asked='';askedAt=Date.now();say('已略過。請換個角度再掃，或手動輸入編號。')};
 $('hand').onsubmit=e=>{e.preventDefault();const t=$('code').value,id=toId(t),tail=t.replace(/\D/g,'');if(id){add(id);$('code').value='';return}
  const m=tail.length>2?Object.keys(S.names).filter(i=>i.endsWith(tail)):[];if(m.length===1){add(m[0]);$('code').value=''}else say(m.length?`末碼 ${tail} 有 ${m.length} 筆，請多輸入幾碼。`:'編號不完整。請輸入標籤上的整串數字。','bad')};
-const load=m=>{const n=Object.keys(m).length;if(!n){tell('檔案裡沒有找到財產編號。請選外掛下載的手機名單（.txt），或改按「用鏡頭接收名單」。','bad');return}S.names=m;view='left';save();paint();$('paste').value='';tell(`已匯入 ${n} 筆名單。`,'good')};
-const put=(m,id,n)=>{if(id&&Object.keys(m).length<5000)m[id]=clean(n).slice(0,80)||'未填名稱'};
+/* 手機名單是純文字，每列以 Tab 分開。名稱中的雙引號、逗號都屬於名稱。 */
+const MAX_NAMES=5000;
+const load=(m,extra='')=>{
+ const n=Object.keys(m).length;
+ if(!n){tell('沒有讀到財產編號。請選外掛下載的手機名單，確認編號為完整的 20 碼數字。原名單未變更。','bad');return}
+ if(n>MAX_NAMES){tell('名單超過 5,000 筆，未匯入。請縮小盤點範圍。','bad');return}
+ S.names=m;hasNames=true;view='left';save();paint();$('paste').value='';
+ const msg='已匯入 '+n+' 筆名單。'+extra;
+ tell(msg,saveOk?'good':'bad');
+ $('importResult').textContent=$('note').textContent;
+ $('importResult').hidden=false;
+ $('importResult').scrollIntoView({block:'start'});
+};
+/* 避免每加入一筆就列舉整份名單。多保留一筆供上限檢查。 */
+const put=(m,id,n)=>{if(id&&m.size<=MAX_NAMES)m.set(id,clean(n).slice(0,80)||'未填名稱')};
+const phoneList=lines=>{
+ const m=new Map(),skipped=[];let duplicates=0;
+ for(let i=1;i<lines.length;i++){
+  const line=lines[i];if(!line.trim())continue;
+  const [raw,name]=line.split('\t',2);
+  const id=toId(clean(raw).replace(/[\s\p{Cf}]/gu,''));
+  if(!id){skipped.push(i+1);continue}
+  if(m.has(id))duplicates++;
+  put(m,id,name);
+  if(m.size>MAX_NAMES)break;
+ }
+ load(Object.fromEntries(m),(duplicates?`重複編號 ${duplicates} 筆，保留最後一筆。`:'')+(skipped.length?`有 ${skipped.length} 筆編號不是完整的 20 碼，沒有匯入（第 ${skipped.slice(0,5).join('、')}${skipped.length>5?'…':''} 行），請用紙本核對。`:''));
+};
 /* 表格：依標題列找「編號」和「名稱」兩欄；沒有標題時，取第一個像編號的欄位和它右邊一欄。其他欄位（保管人、價值等）不讀入。 */
-const table=rows=>{const m={};let a=-1,b=-1;for(const r of rows){if(a<0){const h=r.findIndex(c=>/^(財產|物品)?編號$/.test(clean(c)));if(h>=0){a=h;b=r.findIndex(c=>/^(財產|物品)?名稱$/.test(clean(c)));continue}}const k=a>=0?a:r.findIndex(c=>toId(c||''));if(k>=0)put(m,toId(r[k]||''),r[a>=0?b:k+1])}return m};
+const table=rows=>{const m=new Map();let a=-1,b=-1;for(const r of rows){if(a<0){const h=r.findIndex(c=>/^(財產|物品)?編號$/.test(clean(c)));if(h>=0){a=h;b=r.findIndex(c=>/^(財產|物品)?名稱$/.test(clean(c)));continue}}const k=a>=0?a:r.findIndex(c=>toId(c||''));if(k>=0)put(m,toId(r[k]||''),r[a>=0?b:k+1])}return Object.fromEntries(m)};
 const csv=t=>{const out=[];let r=[],c='',q=false;for(let i=0;i<t.length;i++){const x=t[i];if(q){if(x!=='"')c+=x;else if(t[i+1]==='"'){c+=x;i++}else q=false}else if(x==='"')q=true;else if(x===','||x==='\t'){r.push(c);c=''}else if(x==='\n'){r.push(c);out.push(r);r=[];c=''}else if(x!=='\r')c+=x}r.push(c);out.push(r);return out};
 /* 讀 Excel 檔（.xlsx 是 zip 壓縮的 XML）。只用瀏覽器內建功能；解壓後的大小設上限，避免惡意檔案塞爆記憶體。 */
 const xlsx=async buf=>{const d=new DataView(buf),u=new Uint8Array(buf),dec=new TextDecoder(),bad=()=>{throw Error('xlsx')};let e=u.length-22;for(;e>=0&&e>u.length-66000&&d.getUint32(e,true)!==0x06054b50;)e--;if(e<0||d.getUint32(e,true)!==0x06054b50)bad();
@@ -649,13 +705,166 @@ const xlsx=async buf=>{const d=new DataView(buf),u=new Uint8Array(buf),dec=new T
  let room=4e7;const open=async f=>{const[how,size,at]=files[f],s=at+30+d.getUint16(at+26,true)+d.getUint16(at+28,true),raw=u.subarray(s,s+size);if(how!==0&&how!==8)bad();const rd=(how?new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')):new Blob([raw]).stream()).getReader(),got=[];for(;;){const{done,value}=await rd.read();if(done)break;if((room-=value.length)<0){rd.cancel().catch(()=>{});bad()}got.push(value)}const x=new DOMParser().parseFromString(await new Blob(got).text(),'application/xml');if(x.getElementsByTagName('parsererror').length)bad();return x};
  const tags=(n,t)=>[...n.getElementsByTagNameNS('*',t)],words=n=>tags(n,'t').filter(t=>t.parentNode.localName!=='rPh').map(t=>t.textContent).join(''),ss=files['/xl/sharedStrings.xml']?tags(await open('/xl/sharedStrings.xml'),'si').map(words):[];
  for(const f of Object.keys(files).filter(f=>/^\/xl\/worksheets\/[^/]+\.xml$/.test(f)).sort((a,b)=>a.length-b.length||(a<b?-1:1)).slice(0,20)){const m=table(tags(await open(f),'row').slice(0,6000).map(r=>{const o=[];tags(r,'c').forEach((c,i)=>{const ref=/^([A-Z]{1,3})\d/.exec(c.getAttribute('r')||''),k=ref?[...ref[1]].reduce((s,x)=>s*26+x.charCodeAt(0)-64,0)-1:i,t=c.getAttribute('t'),v=tags(c,'v')[0]?.textContent||'';if(k<200)o[k]=t==='inlineStr'?words(c):t==='s'?ss[+v]||'':v});return Array.from(o,x=>x||'')}));if(Object.keys(m).length)return m}return{}};
-const take=t=>{if(t.length>2e6){tell('名單檔案太大，請確認選的是手機名單。','bad');return}load(table(csv(String(t).replace(/^\ufeff/,''))))};
-const tell=(t,k)=>{say(t,k);$('note').textContent=t;$('note').hidden=false;$('note').style.color=k==='bad'?'var(--bad,#a3150f)':''};
-const bytes=async f=>{try{return await f.arrayBuffer()}catch{return new Promise((ok,no)=>{const r=new FileReader;r.onload=()=>ok(r.result);r.onerror=()=>no(Error('blocked'));r.readAsArrayBuffer(f)})}};
-const pick=$('names');pick.onchange=async()=>{const f=pick.files[0];pick.disabled=true;try{if(!f)return;if(f.size>1e7){tell('檔案太大，請確認選的是手機名單或清冊。','bad');return}tell(`正在讀取 ${clean(f.name).slice(0,60)}…`);const b=await bytes(f);if(!b.byteLength)throw Error('blocked');const h=new Uint8Array(b.slice(0,4));
- if(h[0]===0x50&&h[1]===0x4b)load(await xlsx(b));else if(h[0]===0xd0&&h[1]===0xcf)tell('這是舊版或加密的 Excel 檔。請在 Excel 另存成沒有密碼的 .xlsx，再匯入。','bad');else{let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{t=new TextDecoder('big5').decode(b)}take(t)}}catch(e){tell(e?.message==='blocked'?'手機沒有把檔案內容交給這個網頁。請改按「用鏡頭接收名單」，或改用 Chrome 開啟這個網頁。':`這個檔案讀不出來。請重新下載，或改按「用鏡頭接收名單」。（${clean(pick.files[0]?.name).slice(0,60)}，${pick.files[0]?.size??0} 位元組）`,'bad')}finally{pick.value='';pick.disabled=false}};$('load').onclick=()=>take($('paste').value);
-$('copy').onclick=async()=>{const n=Object.keys(S.hits).length;if(!n){tell('還沒有掃描結果。','bad');return}const t=out();$('text').value=t;$('text').hidden=false;try{await navigator.clipboard.writeText(t);$('copy').textContent=`已複製 ${n} 筆`;setTimeout(()=>$('copy').textContent='複製全部結果',2500)}catch{$('text').focus();$('text').select();$('copy').textContent='請長按下方文字複製'}};
-let armed=0;$('wipe').onclick=()=>{if(Date.now()-armed>6000){armed=Date.now();$('wipe').textContent='再按一次，確定清除';setTimeout(()=>$('wipe').textContent='清除全部資料',6000);return}armed=0;S={hits:{},names:{},place:''};$('place').value='';$('text').value='';$('text').hidden=true;save();paint();$('wipe').textContent='清除全部資料';say('資料已清除。')};
+const take=t=>{
+ if(t.length>2e6){tell('名單文字超過 200 萬字元，未匯入。','bad');return}
+ t=String(t).replace(/^\ufeff/,'').replace(/\r\n?/g,'\n').trimStart();
+ if(/^財產盤點手機名單[ \t]*(?:\n|$)/.test(t)){phoneList(t.split('\n'));return}
+ if(/^財產盤點 掃描結果/.test(t)){tell('這是掃描結果。請選電腦外掛下載的「手機名單」。','bad');return}
+ load(table(t.includes('\t')?t.split('\n').map(row=>row.split('\t')):csv(t)));
+};
+const tell=(t,k='')=>{
+ say(t,k);
+ const note=$('note');note.textContent=$('last').textContent;note.hidden=false;note.className=k;
+ if(k==='bad'&&$('more').open)note.scrollIntoView({block:'nearest'});
+};
+const decodeText=b=>{
+ const u=new Uint8Array(b);
+ if(u[0]===255&&u[1]===254)return new TextDecoder('utf-16le',{fatal:true}).decode(b);
+ if(u[0]===254&&u[1]===255)return new TextDecoder('utf-16be',{fatal:true}).decode(b);
+ try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}
+ catch{return new TextDecoder('big5',{fatal:true}).decode(b)}
+};
+const bytes=async f=>{
+ let timer,reader;
+ const read=async()=>{
+  try{const b=await f.arrayBuffer();if(b.byteLength||!f.size)return b}catch{}
+  return new Promise((resolve,reject)=>{
+   reader=new FileReader();
+   reader.onload=()=>resolve(reader.result);
+   reader.onerror=reader.onabort=()=>reject(Error('blocked'));
+   reader.readAsArrayBuffer(f);
+  });
+ };
+ try{
+  return await Promise.race([read(),new Promise((_,reject)=>{
+   timer=setTimeout(()=>{reject(Error('timeout'));reader?.abort()},15000);
+  })]);
+ }finally{clearTimeout(timer)}
+};
+/* 只在分頁記住選檔階段和時間，不保存檔名、路徑或內容。 */
+const pick=$('names'),pendingKey=KEY+'-picking';
+let selecting=false,reading=false,returnTimer,handledFile=null;
+const remember=stage=>{
+ try{if(stage)sessionStorage.setItem(pendingKey,JSON.stringify({stage,at:Date.now()}));else sessionStorage.removeItem(pendingKey)}catch{}
+};
+const finish=()=>{clearTimeout(returnTimer);selecting=false;remember('')};
+const readFile=()=>{endDirect();return importFile(pick.files?.[0])};
+const importFile=async f=>{
+ if(reading)return;
+ if(!f){finish();tell('沒有收到檔案。請先把 .txt 存到手機的「下載」資料夾再選取，或改用 QR code。（代碼 B1）','bad');return}
+ clearTimeout(returnTimer);selecting=false;handledFile=f;reading=true;remember('read');
+ // 先取得檔案再讀取。讀取完成前不重設或停用檔案欄位。
+ const controls=[$('openTxt'),$('readFile'),$('load'),$('beam'),$('wipe')];
+ for(const c of controls)c.disabled=true;
+ $('importResult').hidden=true;
+ let stage='read';
+ try{
+  if(f.size>1e7){tell('檔案超過 10 MB，未匯入。','bad');return}
+  tell('正在讀取檔案…');
+  const b=await bytes(f);
+  if(f.size&&b.byteLength!==f.size){tell('讀取不完整，請先將檔案下載到手機後重試。原名單未變更。','bad');return}
+  if(!b.byteLength){tell('讀到 0 位元組，請確認檔案有內容且已下載到手機。原名單未變更。','bad');return}
+  stage='parse';
+  const h=new Uint8Array(b);
+  if(h[0]===0x50&&h[1]===0x4b)load(await xlsx(b));
+  else if(h[0]===0xd0&&h[1]===0xcf)tell('這是舊版或加密的 Excel 檔。請選外掛下載的手機名單。','bad');
+  else take(decodeText(b));
+ }catch(e){
+  const reason=stage==='parse'?'這個檔案讀不出來。請重新下載名單，或改用 QR code。':e?.message==='timeout'?'讀取超過 15 秒，請先下載到手機後再試。':'手機未提供可讀的檔案內容，請下載到手機後再選取，或改用 QR code。';
+  tell(`${reason}（代碼 ${stage==='parse'?'A4':'A3'}）`,'bad');
+ }finally{
+  finish();reading=false;
+  for(const c of controls)c.disabled=false;
+ }
+};
+/* 支援 File System Access 時由使用者直接選取單一檔案。
+   不要求寫入權限或保存 handle。放棄等待後，忽略遲到的回傳。 */
+const direct=$('openTxt'),stopWait=$('stopWait');
+let activePicker=null;
+const endDirect=()=>{
+ if(!activePicker)return;
+ clearTimeout(activePicker.timer);activePicker=null;
+ stopWait.hidden=true;direct.disabled=false;
+ finish();
+};
+stopWait.onclick=()=>{
+ endDirect();
+ tell('已停止等待。請改用下方的一般選檔，或貼上名單。');
+};
+if(window.isSecureContext&&typeof window.showOpenFilePicker==='function'){
+ direct.hidden=false;$('alternate').hidden=false;
+ direct.onclick=async()=>{
+  if(reading||activePicker)return;
+  if(stream||beam)close();
+  finish();pick.value='';handledFile=null;
+  const attempt={};activePicker=attempt;
+  direct.disabled=true;stopWait.hidden=false;
+  $('importResult').hidden=true;
+  remember('direct');
+  tell('等待手機傳回檔案。選好後如果一直停在這裡，請按「停止等待」，再用下方的一般選檔。（代碼 A1）');
+  let stage='A1';
+  try{
+   const [handle]=await window.showOpenFilePicker({
+    multiple:false,types:[{description:'手機名單或清冊',accept:{'text/plain':['.txt'],'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]
+   });
+   if(activePicker!==attempt)return;
+   stage='A2';remember('handle');
+   tell('已選檔，正在取得內容…');
+   const f=await Promise.race([handle.getFile(),new Promise((_,reject)=>{
+    attempt.timer=setTimeout(()=>reject(Error('timeout')),15000);
+   })]);
+   if(activePicker!==attempt)return;
+   endDirect();
+   await importFile(f);
+  }catch(e){
+   if(activePicker!==attempt)return;
+   endDirect();
+   if(stage==='A1'&&e?.name==='AbortError'){
+    tell('沒有選取檔案，原名單沒有變更。如果您已經選了檔案，請改用一般選檔。（代碼 A1）');return;
+   }
+   tell((stage==='A1'?'這裡不能直接開啟檔案，請改用下方的一般選檔。':'拿不到檔案內容。請把名單存到手機的「下載」資料夾，再用一般選檔。')+`（代碼 ${stage}）`,'bad');
+  }
+ };
+}
+pick.onclick=e=>{
+ endDirect();
+ if(stream||beam)close();
+ if(reading){e.preventDefault();return}
+ clearTimeout(returnTimer);handledFile=null;pick.value='';selecting=true;remember('choose');
+ tell('等待選取名單。若選完沒有反應，請按「讀取所選檔案」。');
+};
+const selected=()=>{
+ if(!activePicker&&!reading&&pick.files?.[0]!==handledFile)return readFile();
+};
+pick.oninput=()=>{if(pick.files?.length)return selected()};
+pick.onchange=selected;
+pick.addEventListener('cancel',()=>{if(!activePicker&&!reading){finish();tell('未選取檔案，原名單未變更。')}});
+$('readFile').onclick=readFile;
+$('load').onclick=()=>{if(!reading){endDirect();finish();take($('paste').value)}};
+/* 系統選檔器返回後，若檔案已就緒但沒有收到事件，仍可接續匯入。 */
+const returned=()=>{
+ if(!selecting||reading||document.hidden)return;
+ clearTimeout(returnTimer);
+ returnTimer=setTimeout(()=>{
+  if(!selecting||reading||document.hidden)return;
+  if(pick.files?.length)readFile();
+  else tell('還沒有收到檔案。如果已經選好，請按「讀取所選檔案」。（代碼 B1）');
+ },450);
+};
+addEventListener('focus',returned);
+addEventListener('pageshow',returned);
+document.addEventListener('visibilitychange',returned);
+try{
+ const pending=JSON.parse(sessionStorage.getItem(pendingKey)||'null');
+ if(pending&&Date.now()-pending.at<30*60*1000){
+  $('more').open=true;
+  tell('上次'+(pending.stage==='read'?'讀檔':pending.stage==='handle'?'取得檔案':'選檔')+'時頁面重新開啟，無法確認匯入完成。請看盤點進度的筆數，需要時再選一次，或改用 QR code。（代碼 R1）','bad');
+ }
+}catch{}
+remember('');
+$('initWarning').hidden=true;
+$('copy').onclick=async()=>{const n=Object.keys(S.hits).length;if(!n){say('還沒有掃描結果。','bad');return}const t=out();$('text').value=t;$('text').hidden=false;try{await navigator.clipboard.writeText(t);$('copy').textContent=`已複製 ${n} 筆`;setTimeout(()=>$('copy').textContent='複製全部結果',2500)}catch{$('text').focus();$('text').select();$('copy').textContent='請長按下方文字複製'}};
+let armed=0;$('wipe').onclick=()=>{if(Date.now()-armed>6000){armed=Date.now();$('wipe').textContent='再按一次，確定清除';setTimeout(()=>$('wipe').textContent='清除全部資料',6000);return}armed=0;endDirect();finish();$('importResult').hidden=$('note').hidden=true;pick.value='';hasNames=false;S={hits:{},names:{},place:''};$('place').value='';$('text').value='';$('text').hidden=true;save();paint();$('wipe').textContent='清除全部資料';say('資料已清除。')};
 {let x=16,d='';const pat='nwnnwnwnnwnnwnnnnwwnnwnnnnwnnnwwnnnnwnwnnwnnnnnwwnnnwnnnwwnnnnwwnnwnnnwnnwnwnnwnnwnnnnwwnnwnnwnwnnnnwnwnnwnwn';[...pat].forEach((c,i)=>{const w=c==='w'?4.4:1.8;if(i%2===0)d+=`M${x} 14h${w}v68h-${w}z`;x+=w});const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);p.setAttribute('fill','#171612');$('art').append(p);$('art').setAttribute('viewBox',`0 0 ${Math.round(x+16)} 96`)}
 paint();
 /* 安裝為 App：只有放在自己的 HTTPS 網站時才啟用 */
