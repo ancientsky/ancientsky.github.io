@@ -46,7 +46,7 @@ header button,header .file{background:#fff;color:#171612;border-color:#171612}he
 </style>
 <header><div>
 <h1>財產標籤掃描</h1>
-<p>把條碼和下方的編號一起放進畫面，讀到會震動並自動記下。</p>
+<p>把條碼和編號一起放進畫面，讀到會震動。沒有條碼的小標籤，靠近拍編號那一行就可以。</p>
 <div id="stage"><video id="video" playsinline muted hidden></video><div id="box" hidden><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><polygon id="poly" points=""/></svg></div><p id="info" hidden></p>
 <div id="idle"><svg id="art" viewBox="0 0 360 96" role="img" aria-label="財產標籤條碼示意圖"></svg><button id="start" class="main" type="button" style="background:#f3cf3a;color:#171612;border-color:#f3cf3a">開啟鏡頭掃描</button></div></div>
 <p id="last" role="status">等待掃描</p>
@@ -72,7 +72,7 @@ li b{display:block;overflow-wrap:anywhere}li span{color:var(--mute);font-size:15
 <section id="pwa" hidden><h2>安裝到手機</h2><p id="how" style="margin:0 0 10px"></p><button id="install" class="main" type="button" hidden>安裝</button><small style="margin-top:8px">安裝後可從主畫面開啟，沒有網路也能掃描。</small></section>
 <section><details id="more"><summary>匯入名單，在現場看還缺哪幾筆</summary><div class="stack"><p style="margin:0">在外掛按「下載手機名單」，再把檔案傳到手機。名單只有編號和名稱，存在這支手機的瀏覽器裡。</p><div><label for="names">選擇名單檔案</label><input id="names" type="file" accept=".txt,text/plain" style="max-width:100%;min-height:48px"></div><div><label for="paste">或貼上名單內容</label><textarea id="paste" rows="3"></textarea><div class="row"><button id="load" type="button">匯入貼上的名單</button></div></div></div></details>
 <details><summary>清除這支手機上的資料</summary><p style="margin:0 0 10px">會刪除掃描結果和名單。請先確認已經傳回電腦。</p><button id="wipe" type="button">清除全部資料</button></details>
-<p style="color:var(--mute);font-size:15px;margin-bottom:0">影像只在手機上辨識，不會上傳或保存。掃描結果存在這個瀏覽器裡，清除瀏覽資料後會消失；90 天沒有更新，下次開啟時會自動刪除。<br>版本 2.1.0</p></section>
+<p style="color:var(--mute);font-size:15px;margin-bottom:0">影像只在手機上辨識，不會上傳或保存。掃描結果存在這個瀏覽器裡，清除瀏覽資料後會消失；90 天沒有更新，下次開啟時會自動刪除。<br>版本 2.2.0</p></section>
 </main>
 <!-- zxing-wasm 3.1.9（MIT）https://github.com/Sec-ant/zxing-wasm，內含 zxing-cpp（Apache-2.0）https://github.com/zxing-cpp/zxing-cpp。未修改，已內嵌，不需連線。 -->
 <script type="text/plain" id="zxing">
@@ -409,6 +409,7 @@ const Digits = (() => {
   const relu = x => { for (let i = 0; i < x.length; i++) if (x[i] < 0) x[i] = 0; return x; };
   const pool = (x, h, w, c, kh, kw) => { const H2 = h / kh | 0, W2 = w / kw | 0, o = new Float32Array(H2 * W2 * c).fill(-1e9); for (let r = 0; r < H2 * kh; r++) for (let q = 0; q < W2 * kw; q++) { const s = (r * w + q) * c, t = ((r / kh | 0) * W2 + (q / kw | 0)) * c; for (let k = 0; k < c; k++) if (x[s + k] > o[t + k]) o[t + k] = x[s + k]; } return o; };
   const infer = x => {
+    net ??= unpack(DIGIT_NET);
     let h = H, w = W, a = pool(relu(conv(x, h, w, net.c1)), h, w, net.c1.shape[3], 2, 2); h /= 2; w /= 2;
     for (const k of ['c2', 'c3', 'c4']) { a = pool(relu(conv(a, h, w, net[k])), h, w, net[k].shape[3], 2, 1); h /= 2; }
     const c = net.c4.shape[3], f = new Float32Array(w * h * c); for (let q = 0; q < w; q++) for (let r = 0; r < h; r++) for (let k = 0; k < c; k++) f[(q * h + r) * c + k] = a[(r * w + q) * c + k];
@@ -428,7 +429,6 @@ const Digits = (() => {
   };
   /** 在條碼 b 下方讀印刷編號。turns：標籤方向（false 正放、true 倒放）。同一行換幾種裁切都要讀到相同結果 */
   const read = (gray, w, h, b, turns = [false, true]) => {
-    if (!net) { if (typeof DIGIT_NET === 'undefined') return null; net = unpack(DIGIT_NET); }
     for (const turn of turns) for (const v of lines(gray, w, h, b, turn).slice(0, 3)) {
       const a = decode(infer(crop(gray, w, h, b, turn, v))); if (!a) continue;
       const more = [-.004, .004].map(d => decode(infer(crop(gray, w, h, b, turn, v + d)))), same = more.filter(m => m && m.id === a.id).length, other = more.some(m => m && m.id !== a.id);
@@ -439,20 +439,85 @@ const Digits = (() => {
   };
   return { read, lines, crop, decode, infer };
 })();
+/* 沒有條碼的小標籤：直接在畫面中找出「長度像編號」的文字行，再用同一個數字模型讀取。 */
+const FreeText = (() => {
+  const SIDE = 960;
+  /** 縮小並標出比周圍暗的點（局部平均用積分圖計算） */
+  const ink = (gray, w, h) => {
+    const k = Math.max(1, Math.max(w, h) / SIDE), W = Math.floor(w / k), H = Math.floor(h / k), g = new Float32Array(W * H), I = new Float64Array((W + 1) * (H + 1)), out = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) { const y0 = Math.floor(y * k), y1 = Math.max(y0 + 1, Math.floor((y + 1) * k)); let row = 0; for (let x = 0; x < W; x++) { const x0 = Math.floor(x * k), x1 = Math.max(x0 + 1, Math.floor((x + 1) * k)); let s = 0; for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) s += gray[j * w + i]; row += g[y * W + x] = s / ((y1 - y0) * (x1 - x0)); I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + row; } }
+    const r = Math.round(SIDE / 40); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const a = Math.max(0, x - r), b = Math.min(W, x + r + 1), c = Math.max(0, y - r), d = Math.min(H, y + r + 1), m = (I[d * (W + 1) + b] - I[c * (W + 1) + b] - I[d * (W + 1) + a] + I[c * (W + 1) + a]) / ((b - a) * (d - c)); if (g[y * W + x] < m * .9 - 3) out[y * W + x] = 1; }
+    return { W, H, k, out };
+  };
+  const spread = (src, W, H, r) => {
+    const t = new Uint8Array(W * H), o = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) { let last = -1e9; for (let x = 0; x < W; x++) { if (src[y * W + x]) last = x; if (x - last <= r) t[y * W + x] = 1; } last = 1e9; for (let x = W - 1; x >= 0; x--) { if (src[y * W + x]) last = x; if (last - x <= r) t[y * W + x] = 1; } }
+    for (let x = 0; x < W; x++) { let last = -1e9; for (let y = 0; y < H; y++) { if (t[y * W + x]) last = y; if (y - last <= r) o[y * W + x] = 1; } last = 1e9; for (let y = H - 1; y >= 0; y--) { if (t[y * W + x]) last = y; if (last - y <= r) o[y * W + x] = 1; } }
+    return o;
+  };
+  /** 找出細長的文字行：中心、方向、長度、高度（原圖像素） */
+  const find = (gray, w, h) => {
+    const { W, H, k, out } = ink(gray, w, h), all = [], q = new Int32Array(W * H);
+    for (const r of [1, 2, 3, 5]) {
+      const m = spread(out, W, H, r);
+      for (let s = 0; s < m.length; s++) if (m[s] === 1) {
+        let a = 0, b = 1, n = 0, sx = 0, sy = 0, xx = 0, yy = 0, xy = 0; q[0] = s; m[s] = 2;
+        while (a < b) { const p = q[a++], x = p % W, y = (p - x) / W; if (out[p]) { n++; sx += x; sy += y; xx += x * x; yy += y * y; xy += x * y; }
+          if (x && m[p - 1] === 1) { m[p - 1] = 2; q[b++] = p - 1; } if (x < W - 1 && m[p + 1] === 1) { m[p + 1] = 2; q[b++] = p + 1; } if (y && m[p - W] === 1) { m[p - W] = 2; q[b++] = p - W; } if (y < H - 1 && m[p + W] === 1) { m[p + W] = 2; q[b++] = p + W; } }
+        if (n < 60) continue;
+        const mx = sx / n, my = sy / n, A = xx / n - mx * mx, B = xy / n - mx * my, C = yy / n - my * my, th = .5 * Math.atan2(2 * B, A - C), dx = Math.cos(th), dy = Math.sin(th), big = (A + C) / 2 + Math.hypot((A - C) / 2, B), small = A + C - big; if (big < small * 12) continue;
+        const u = [], v = []; for (let i = 0; i < b; i++) { const p = q[i]; if (!out[p]) continue; const x = p % W - mx, y = (p - p % W) / W - my; u.push(x * dx + y * dy); v.push(y * dx - x * dy); }
+        u.sort((x, y) => x - y); v.sort((x, y) => x - y); const at = (z, f) => z[Math.min(z.length - 1, Math.floor(z.length * f))], v0 = at(v, .01), v1 = at(v, .99) + 1, tall = v1 - v0, cv = (v0 + v1) / 2; let u0 = at(u, .002), u1 = at(u, .998) + 1;
+        if (tall < 6 || tall > 60 || (u1 - u0) / tall < 4 || n / ((u1 - u0) * tall) > .7) continue;
+        // 細字的「1」和「-」離得較開，沿著同一行往兩端補齊，遇到明顯空白才停
+        const has = c => { for (let t = -.36; t < .37; t += .12) { const x = Math.round(mx + c * dx - (cv + t * tall) * dy), y = Math.round(my + c * dy + (cv + t * tall) * dx); if (x >= 0 && y >= 0 && x < W && y < H && out[y * W + x]) return true; } return false; }, stop = tall * .62;
+        for (let c = u0 - 1; u0 - c < stop && u1 - u0 < tall * 26; c--) if (has(c)) u0 = c; for (let c = u1; c - u1 < stop && u1 - u0 < tall * 26; c++) if (has(c)) u1 = c + 1;
+        const len = u1 - u0, ratio = len / tall, cu = (u0 + u1) / 2; if (len < 130 || ratio < 11 || ratio > 24) continue;
+        const box = { cx: (mx + cu * dx - cv * dy + .5) * k, cy: (my + cu * dy + cv * dx + .5) * k, dx, dy, len: len * k, tall: tall * k, r };
+        if (!all.some(o => Math.hypot(o.cx - box.cx, o.cy - box.cy) < box.tall * .4 && Math.abs(o.len / box.len - 1) < .04)) all.push(box);
+      }
+    }
+    return all.sort((a, b) => Math.abs(Math.log(a.len / a.tall / 17)) - Math.abs(Math.log(b.len / b.tall / 17)));
+  };
+  /** 換成 Digits.crop 的座標：讓編號佔輸入寬度的 part，左邊留 .1 */
+  const frame = (b, turn, part) => { const s = turn ? -1 : 1, dx = b.dx * s, dy = b.dy * s, len = b.len / (part * .84), off = (.22 + .84 * (.1 + part / 2) - .5) * len; return { cx: b.cx - off * dx, cy: b.cy - off * dy, dx, dy, len, lean: 0 }; };
+  /** 編號左右以外的部分（標籤邊緣、背景）清成空白，避免被當成數字 */
+  const crop = (gray, w, h, b, turn, part, v) => { const W = 448, c = Digits.crop(gray, w, h, frame(b, turn, part), false, v), pad = b.tall / b.len * part * .45, a = Math.floor((.1 - pad) * W), z = Math.ceil((.1 + part + pad) * W); for (let i = 0; i < c.length; i++) { const x = i % W; if (x < a || x > z) c[i] = 0; } return c; };
+  /** 讀取編號。換不同大小、上下位置各讀一次，全部一致才算有把握 */
+  const read = (gray, w, h, { ms = 600, list = find(gray, w, h) } = {}) => {
+    const end = performance.now() + ms;
+    for (const turn of [false, true]) for (const b of list.slice(0, 10)) {
+      if (performance.now() > end) return null;
+      const go = (part, v) => Digits.decode(Digits.infer(crop(gray, w, h, b, turn, part, v)));
+      const first = go(.78, 0) || go(.72, 0); if (!first) continue;
+      const more = [[.84, 0], [.72, 0], [.78, -.005], [.78, .005]].map(([p, v]) => go(p, v)).filter(Boolean), same = more.filter(m => m.id === first.id).length, clash = more.length - same, sure = Math.min(first.sure, ...more.map(m => m.sure));
+      return { id: first.id, text: first.text, sure, even: first.even, ok: !clash && same > 1 && first.even && sure > .6, firm: !clash && same === 4 && first.even && sure > .9, box: { cx: b.cx, cy: b.cy, dx: turn ? -b.dx : b.dx, dy: turn ? -b.dy : b.dy, len: b.len, tall: b.tall, lean: 0 }, same, clash };
+    }
+    return null;
+  };
+  return { read, find, crop, frame };
+})();
 /* 讀取一枚標籤：條碼與印刷編號互相核對。
    firm：可以直接採用；否則呼叫端應多讀幾次，或請使用者核對。 */
 const ReadLabel = (() => {
+  /** 名單上是否還有只差一碼、而且字形相近的編號（連號財產很常見）。有的話，單靠數字辨識不夠可靠，必須請人核對 */
+  const twin = (id, known) => { for (let i = 0; i < id.length; i++) for (const g of ['035689', '17']) if (g.includes(id[i])) for (const c of g) if (c !== id[i] && known(id.slice(0, i) + c + id.slice(i + 1))) return id.slice(0, i) + c + id.slice(i + 1); return null; };
   /** img：{ width, height, data }；ms／deep：快速法與彈性讀取的時間上限；known(id)：是否在名單上 */
-  const read = (img, { ms = 350, deep = 2500, known = () => false } = {}) => {
-    const bar = Label39.scan(img, { ms, deep }), box = bar.list[0] || null, out = { id: null, by: null, firm: false, clipped: !!bar.clipped, box };
+  const read = (img, { ms = 350, deep = 2500, free = 1200, known = () => false } = {}) => {
+    const bar = Label39.scan(img, { ms, deep }), box = bar.list[0] || null, out = { id: null, by: null, firm: false, clipped: !!bar.clipped, box }, own = n => ({ ...out, id: n.id, by: 'digits', sound: n.firm, firm: n.firm && known(n.id) && !twin(n.id, known) });
     if (bar.id && bar.firm) return { ...out, id: bar.id, by: 'bar', firm: true };
     let num = null; for (const b of bar.list.slice(0, 2)) { num = Digits.read(bar.gray, img.width, img.height, b, bar.id && b === box ? [!!bar.turn] : [false, true]); if (num) { out.box = b; break; } }
     if (bar.id && num) return bar.id === num.id ? { ...out, id: bar.id, by: 'both', firm: true } : num.ok ? { ...out, clash: true } : { ...out, id: bar.id, by: 'bar' };
     if (bar.id) return { ...out, id: bar.id, by: 'bar', firm: known(bar.id) };
-    if (num && num.ok) return { ...out, id: num.id, by: 'digits', firm: num.firm && known(num.id) };
+    if (num && num.ok) return own(num);
+    // 沒有條碼的小標籤：直接找畫面中的編號
+    const list = FreeText.find(bar.gray, img.width, img.height), line = FreeText.read(bar.gray, img.width, img.height, { ms: free, list });
+    if (line && line.ok) return { ...own(line), box: line.box };
+    // 把文字誤認成條碼時，不要框出來誤導使用者
+    if (box && list.some(b => Math.hypot(b.cx - box.cx, b.cy - box.cy) < b.len * .6 && Math.abs((box.cy - b.cy) * b.dx - (box.cx - b.cx) * b.dy) < b.tall)) out.box = null;
     return out;
   };
-  return { read };
+  return { read, twin };
 })();
 </script>
 <script type="text/plain" id="job">
@@ -466,8 +531,8 @@ onmessage=async e=>{const d=e.data;
  try{const im=new ImageData(new Uint8ClampedArray(d.buf),d.w,d.h);
   for(const r of await zx(im)){const p=r.p;got.push({by:'zxing',id:Label39.assetId(r.t),pts:[p.topLeft,p.topRight,p.bottomRight,p.bottomLeft].map(q=>[q.x/d.w,q.y/d.h])})}
   if(got.length){postMessage({n:d.n,got,pts:got[0].pts,len:0});return}
-  const o=ReadLabel.read(im,{ms:d.ms,deep:d.deep}),b=o.box;if(b){pts=corners(b,d.w,d.h);len=b.len}
-  if(o.id)got.push({by:o.by,id:o.id,firm:o.firm,pts});
+  const o=ReadLabel.read(im,{ms:d.ms,deep:d.deep,free:d.free}),b=o.box;if(b){pts=corners(o.by==='digits'?{...b,tall:Math.max(b.tall*2,b.len*.09)}:b,d.w,d.h);len=b.len}
+  if(o.id)got.push({by:o.by,id:o.id,firm:o.firm,sound:o.sound,pts});
   else if(!got.length&&b)for(const r of await zx((u=>new ImageData(u.data,u.width,u.height))(Label39.upright(im,b))))got.push({by:'zxing',id:Label39.assetId(r.t),pts});
  }catch{}
  postMessage({n:d.n,got,pts,len})};
@@ -508,29 +573,33 @@ const out=()=>['財產盤點 掃描結果',...Object.entries(S.hits).sort((a,b)=
    同一編號要有兩次以上一致才記下，只有內建辨識讀到時要三次。 */
 const make=()=>{const u=URL.createObjectURL(new Blob([$('zxing').textContent,'\n',$('core').textContent,'\n',$('job').textContent],{type:'text/javascript'}));const w=new Worker(u);w.postMessage({wasm:$('wasm').textContent.trim()});return w};
 let worker=null,wait=new Map(),seq=0;
-const ask=(img,ms,deep)=>new Promise(res=>{if(!worker){worker=make();worker.onmessage=e=>{wait.get(e.data.n)?.(e.data);wait.delete(e.data.n)};worker.onerror=()=>{for(const f of wait.values())f({got:[]});wait.clear();worker=null}}const n=++seq;wait.set(n,res);worker.postMessage({n,ms,deep,w:img.width,h:img.height,buf:img.data.buffer},[img.data.buffer])});
+const ask=(img,ms,deep,free)=>new Promise(res=>{if(!worker){worker=make();worker.onmessage=e=>{wait.get(e.data.n)?.(e.data);wait.delete(e.data.n)};worker.onerror=()=>{for(const f of wait.values())f({got:[]});wait.clear();worker=null}}const n=++seq;wait.set(n,res);worker.postMessage({n,ms,deep,free,w:img.width,h:img.height,buf:img.data.buffer},[img.data.buffer])});
 let native=null;(async()=>{try{if('BarcodeDetector'in window&&(await BarcodeDetector.getSupportedFormats()).includes('code_39'))native=new BarcodeDetector({formats:['code_39']})}catch{}})();
 const FULL=/^\*?(\d{3}-\d{11}-\d{9})\*?$/,idOf=t=>{const m=FULL.exec(clean(t));return m?toId(m[1]):null};
 const inside=async(c,w=c.width,h=c.height)=>{if(!native)return[];try{return(await native.detect(c)).map(b=>({by:'native',id:idOf(b.rawValue),pts:b.cornerPoints?.map(p=>[p.x/w,p.y/h])})).filter(b=>b.id)}catch{return[]}};
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});let tally=new Map(),okAt=0,hintAt=0;
 const draw=(pts,ok)=>{const p=$('poly');p.setAttribute('points',(pts||[]).map(([x,y])=>`${Math.round(x*1000)},${Math.round(y*1000)}`).join(' '));p.setAttribute('class',ok?'ok':'')};
 /* 證據要累積到 2 才自動記下：條碼與印刷編號互相吻合最可靠，一次就夠；條碼清楚但沒有編號佐證時要看兩次。
-   只讀到印刷編號、或條碼沒有把握時，編號在已匯入的名單上才自動記下，否則請使用者核對。 */
-const worth=g=>{const w=g.by==='both'?2:g.by==='zxing'||g.by==='bar'&&g.firm?1:g.by==='native'?.7:0;return w<1&&g.id in S.names?1:w};
+   只讀到印刷編號（條碼壞了，或小標籤沒有條碼）時，編號要在已匯入的名單上，而且名單上沒有只差一碼的相似編號，才自動記下；
+   條碼沒有把握時，編號在名單上才自動記下。其他情況都請使用者核對。 */
+const dash=i=>`${i.slice(0,7)}-${i.slice(7,11)}-${i.slice(11)}`;
+const check=g=>{const t=g.by==='digits'&&twin(g.id),n=S.names[g.id];return `${g.by==='digits'?'讀到編號':'條碼不清楚，可能是'} ${dash(g.id)}${n?`（${n}）`:has()?'（不在名單）':''}。${t?`名單上還有很像的 ${dash(t)}，`:''}請和標籤逐字核對，正確就按「確認加入」。`};
+const twin=id=>{for(let i=0;i<id.length;i++)for(const s of['035689','17'])if(s.includes(id[i]))for(const c of s){const t=id.slice(0,i)+c+id.slice(i+1);if(c!==id[i]&&t in S.names)return t}return''};
+const worth=g=>{if(g.by==='digits')return g.sound&&g.id in S.names&&!twin(g.id)?1:0;const w=g.by==='both'?2:g.by==='zxing'||g.by==='bar'&&g.firm?1:g.by==='native'?.7:0;return w<1&&g.id in S.names?1:w};
 let asked='',askedAt=0;
 const count=got=>{const now=Date.now();for(const[id,t]of tally)if(now-t.at>8000)tally.delete(id);
  for(const g of got){const t=tally.get(g.id)||{n:0,seen:0,done:false};t.n+=worth(g);t.seen++;t.at=now;tally.set(g.id,t);
   if(!t.done&&t.n>1.95){t.done=true;okAt=now;if($('code').value===asked){$('code').value='';asked=''}add(g.id,now)}
-  else if(!t.done&&(g.by==='digits'||g.by==='bar'&&!g.firm)&&t.seen>1&&!(g.id in S.hits)&&document.activeElement!==$('code')&&(asked!==g.id||now-askedAt>6000)&&(!$('code').value||$('code').value===asked)){asked=g.id;askedAt=okAt=now;$('code').value=g.id;say(`${g.by==='digits'?'條碼讀不到，從印刷編號讀到':'條碼不清楚，可能是'} ${g.id}。請和標籤核對，正確就按「確認加入」。`);$('yes').hidden=false}}};
+  else if(!t.done&&(g.by==='digits'||g.by==='bar'&&!g.firm)&&t.seen>1&&!(g.id in S.hits)&&document.activeElement!==$('code')&&(asked!==g.id||now-askedAt>6000)&&(!$('code').value||$('code').value===asked)){asked=g.id;askedAt=okAt=now;$('code').value=g.id;say(check(g));$('yes').hidden=false}}};
 /* 內建辨識很快，自己一個迴圈，不等背景執行緒 */
 const quick=async()=>{const my=stream,v=$('video');while(stream&&stream===my&&native){if(v.videoWidth&&!busy){const g=await inside(v,v.videoWidth,v.videoHeight);if(stream!==my)return;count(g)}await new Promise(r=>setTimeout(r,120))}};
 const loop=async()=>{if(!stream)return;const my=stream,v=$('video');if(v.videoWidth&&!busy){
  const vw=v.videoWidth,vh=v.videoHeight,bw=v.clientWidth,bh=v.clientHeight,k=Math.max(bw/vw,bh/vh),w=bw/k,h=bh/k,s=Math.min(1,2200/Math.max(w,h));
  cv.width=Math.round(w*s);cv.height=Math.round(h*s);cx.drawImage(v,(vw-w)/2,(vh-h)/2,w,h,0,0,cv.width,cv.height);
- const b=await ask(cx.getImageData(0,0,cv.width,cv.height),350,2500);if(stream!==my)return;
+ const b=await ask(cx.getImageData(0,0,cv.width,cv.height),350,2500,1200);if(stream!==my)return;
  const now=Date.now(),got=b.got;count(got);
  draw(got.find(g=>g.pts)?.pts||b.pts,got.length>0);
- if(!got.length&&!busy&&now-okAt>5000&&now-hintAt>4000){hintAt=now;say(!b.pts?'還沒看到條碼。請把條碼放進畫面。':b.len*(1/s)<560?'看到條碼了，但太小。請靠近一點，或按 2×、3×。':'看到條碼了，還讀不出來。請盡量正對標籤，稍微拉遠讓整條都清楚；有反光時換個角度。')}
+ if(!got.length&&!busy&&now-okAt>5000&&now-hintAt>4000){hintAt=now;say(!b.pts?'還沒看到條碼或編號。請靠近標籤；沒有條碼的小標籤，讓編號那一行佔畫面寬度一半以上。':b.len*(1/s)<560?'標籤太小。請靠近一點，或按 2×、3×。':'還讀不出來。請盡量正對標籤，讓整條條碼或整行編號都清楚；有反光時換個角度。')}
  }setTimeout(loop,30)};
 const close=()=>{stream?.getTracks().forEach(t=>t.stop());stream=null;tally.clear();draw();$('video').srcObject=null;for(const i of['video','box','info','zoom','stop','torch'])$(i).hidden=true;$('idle').hidden=false};
 const setZoom=async(t,z)=>{try{await t.applyConstraints({advanced:[{zoom:z}]})}catch{}for(const b of $('zoom').children)b.setAttribute('aria-pressed',String(+b.dataset.z===z))};
@@ -540,7 +609,7 @@ $('start').onclick=async()=>{try{if(!navigator.mediaDevices?.getUserMedia)throw 
  const t=stream.getVideoTracks()[0],can=t.getCapabilities?.()||{};t.onended=close;try{if(can.focusMode?.includes('continuous'))await t.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch{}
  const Z=can.zoom?[1,2,3].filter(z=>z>=can.zoom.min&&z<=can.zoom.max):[];$('zoom').hidden=Z.length<2;$('zoom').replaceChildren(...Z.map(z=>{const b=el('button',{type:'button','aria-pressed':'false',on(){setZoom(t,z)}},z+'×');b.dataset.z=z;return b}));if(Z.length>1)await setZoom(t,2);
  const size=()=>{$('info').textContent=`鏡頭 ${v.videoWidth}×${v.videoHeight}${native?'　內建辨識':''}`};size();v.onresize=size;
- $('torch').hidden=!can.torch;$('torch').setAttribute('aria-pressed','false');$('torch').textContent='開燈';okAt=Date.now();say('請把條碼放進畫面，任何方向都可以。');loop();quick();
+ $('torch').hidden=!can.torch;$('torch').setAttribute('aria-pressed','false');$('torch').textContent='開燈';okAt=Date.now();say('請把條碼或編號放進畫面，任何方向都可以。');loop();quick();
 }catch(e){close();say(e.name==='NotFoundError'?'這裡不能使用鏡頭，請按「改用拍照或選照片」。':'鏡頭沒有開啟。請允許使用相機，或改用手機的 Safari、Chrome 開啟；也可以按「改用拍照或選照片」。','bad')}finally{$('start').disabled=false}};
 $('stop').onclick=()=>{close();say('鏡頭已停止。')};
 $('torch').onclick=async()=>{const on=$('torch').getAttribute('aria-pressed')!=='true';try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:on}]});$('torch').setAttribute('aria-pressed',String(on));$('torch').textContent=on?'關燈':'開燈'}catch{$('torch').hidden=true}};
@@ -550,9 +619,9 @@ $('photo').onchange=async()=>{const files=[...$('photo').files];let n=0;const ba
  for(const[i,f]of files.entries()){say(`正在讀照片 ${i+1} / ${files.length}…`);await new Promise(r=>setTimeout(r,40));let hit=null;
   try{if(f.size>4e7)throw 0;const b=await createImageBitmap(f);
    for(const size of[2200,4200]){const z=Math.min(1,size/Math.max(b.width,b.height));cv.width=Math.round(b.width*z);cv.height=Math.round(b.height*z);cx.drawImage(b,0,0,cv.width,cv.height);
-    const[x,y]=await Promise.all([inside(cv),ask(cx.getImageData(0,0,cv.width,cv.height),3000,6000)]);hit=y.got[0]||x[0]||null;if(hit&&worth(hit)>=1||z===1)break}b.close()}catch{}
-  if(hit&&(worth(hit)>=1||hit.by==='native')){add(hit.id);n++}else if(hit)maybe.push([i+1,hit.id]);else bad.push(i+1)}
- busy=false;$('photo').value='';if(maybe.length){$('code').value=asked=maybe[0][1];$('yes').hidden=false;say(`第 ${maybe[0][0]} 張可能是 ${maybe[0][1]}，沒有十足把握。${maybe.length>1?`第 ${maybe.slice(1).map(m=>m[0]).join('、')} 張也要核對，請分開再選一次。`:''}請和標籤核對，正確就按「確認加入」。${n?`另外讀到 ${n} 張。`:''}${bad.length?`第 ${bad.join('、')} 張讀不到。`:''}`,'bad')}else if(files.length>1||bad.length)say(`讀到 ${n} 張${bad.length?`，第 ${bad.join('、')} 張讀不到。請靠近一點，讓條碼清楚、沒有反光。`:'。'}`,bad.length?'bad':'good')};
+    const[x,y]=await Promise.all([inside(cv),ask(cx.getImageData(0,0,cv.width,cv.height),3000,6000,4000)]);hit=y.got[0]||x[0]||null;if(hit&&worth(hit)>=1||z===1)break}b.close()}catch{}
+  if(hit&&(worth(hit)>=1||hit.by==='native')){add(hit.id);n++}else if(hit)maybe.push([i+1,hit]);else bad.push(i+1)}
+ busy=false;$('photo').value='';if(maybe.length){$('code').value=asked=maybe[0][1].id;$('yes').hidden=false;say(`第 ${maybe[0][0]} 張：${check(maybe[0][1])}${maybe.length>1?`第 ${maybe.slice(1).map(m=>m[0]).join('、')} 張也要核對，請分開再選一次。`:''}${n?`另外讀到 ${n} 張。`:''}${bad.length?`第 ${bad.join('、')} 張讀不到。`:''}`,'bad')}else if(files.length>1||bad.length)say(`讀到 ${n} 張${bad.length?`，第 ${bad.join('、')} 張讀不到。請靠近一點，讓條碼清楚、沒有反光。`:'。'}`,bad.length?'bad':'good')};
 
 $('place').value=S.place;$('place').oninput=()=>{S.place=$('place').value;save()};
 $('ok').onclick=()=>{const id=toId($('code').value);$('yes').hidden=true;$('code').value='';asked='';if(id)add(id)};$('no').onclick=()=>{$('yes').hidden=true;$('code').value='';asked='';askedAt=Date.now();say('已略過。請換個角度再掃，或手動輸入編號。')};
