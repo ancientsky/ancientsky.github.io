@@ -84,15 +84,15 @@ li b{display:block;overflow-wrap:anywhere}li span{color:var(--mute);font-size:15
   <button class="main" id="beam" type="button">用鏡頭接收名單</button>
   <div>
     <strong>不能用鏡頭時，改用檔案</strong>
-    <small id="pickHint">先把外掛下載的「手機名單」（.txt）存到手機的「下載」資料夾，選取後會自動匯入。新名單會取代舊名單，已掃描的紀錄會保留。</small>
+    <small id="pickHint">可以選外掛下載的「手機名單」（.txt）或清冊（.xlsx），選取後會自動匯入，只讀取編號和名稱。清冊含有保管人資料，匯入後請刪除手機上的檔案。新名單會取代舊名單，已掃描的紀錄會保留。</small>
     <small id="initWarning" style="color:var(--red)">如果這行字一直沒有消失，請改用新版 Chrome 或 Safari 開啟這個網頁。</small>
-    <button class="main" type="button" id="openTxt" hidden>直接開啟名單檔案</button>
-    <button type="button" id="stopWait" hidden>停止等待</button>
     <p id="note" role="status" aria-live="polite" hidden></p>
-    <small id="alternate" hidden>直接開啟沒有反應時，請改用下方的一般選檔。</small>
-    <label for="names">一般選檔（.txt）</label>
+    <label for="names">選擇名單檔案（.txt 或 .xlsx）</label>
     <input id="names" type="file" accept=".txt,text/plain" aria-describedby="pickHint">
     <button id="readFile" type="button">讀取所選檔案</button>
+    <small id="alternate" hidden>選完沒有反應時，請按「讀取所選檔案」，或改用下面的方式。</small>
+    <button type="button" id="openTxt" hidden>用另一種方式開啟檔案</button>
+    <button type="button" id="stopWait" hidden>停止等待</button>
   </div>
   <div><label for="paste">或貼上名單內容</label>
     <small>也可以直接複製手機名單全文，或從試算表複製「編號」和「名稱」兩欄。</small>
@@ -101,7 +101,7 @@ li b{display:block;overflow-wrap:anywhere}li span{color:var(--mute);font-size:15
   </div>
 </div></details>
 <details><summary>清除這支手機上的資料</summary><p style="margin:0 0 10px">會刪除掃描結果和名單。請先確認已經傳回電腦。</p><button id="wipe" type="button">清除全部資料</button></details>
-<p style="color:var(--mute);font-size:15px;margin-bottom:0">影像只在手機上辨識，不會上傳或保存。掃描結果存在這個瀏覽器裡，清除瀏覽資料後會消失；90 天沒有更新，下次開啟時會自動刪除。<br>版本 2.4.0</p></section>
+<p style="color:var(--mute);font-size:15px;margin-bottom:0">影像只在手機上辨識，不會上傳或保存。掃描結果存在這個瀏覽器裡，清除瀏覽資料後會消失；90 天沒有更新，下次開啟時會自動刪除。<br>版本 2.4.1</p></section>
 </main>
 <!-- zxing-wasm 3.1.9（MIT）https://github.com/Sec-ant/zxing-wasm，內含 zxing-cpp（Apache-2.0）https://github.com/zxing-cpp/zxing-cpp。未修改，已內嵌，不需連線。 -->
 <script type="text/plain" id="zxing">
@@ -683,12 +683,15 @@ const load=(m,extra='')=>{
 };
 /* 避免每加入一筆就列舉整份名單。多保留一筆供上限檢查。 */
 const put=(m,id,n)=>{if(id&&m.size<=MAX_NAMES)m.set(id,clean(n).slice(0,80)||'未填名稱')};
-const phoneList=lines=>{
+/* 一行分成編號和名稱。檔案轉傳後 Tab 可能變成空格或不見，所以以「開頭的完整編號」為準，後面全部是名稱 */
+const ROW=/^[\s\p{Cf}]*((?:\d{3}-)?\d{7}-\d{4}-?\d{9}|\d{3}-\d{11}-\d{9}|\d{11}-\d{9}|\d{20})(?!\d*[\s\p{Cf}]*$)([^]*)$/u;
+const split=line=>{const t=line.indexOf('\t');if(t>=0){const id=toId(clean(line.slice(0,t)).replace(/[\s\p{Cf}]/gu,''));if(id)return[id,line.slice(t+1).split('\t')[0]]}
+ const m=ROW.exec(line);if(m)return[toId(m[1]),m[2].replace(/^[\s,;:，；：、]+/,'')];const id=toId(clean(line).replace(/[\s\p{Cf}]/gu,''));return[id,'']};
+const phoneList=(lines,from=1)=>{
  const m=new Map(),skipped=[];let duplicates=0;
- for(let i=1;i<lines.length;i++){
+ for(let i=from;i<lines.length;i++){
   const line=lines[i];if(!line.trim())continue;
-  const [raw,name]=line.split('\t',2);
-  const id=toId(clean(raw).replace(/[\s\p{Cf}]/gu,''));
+  const [id,name]=split(line);
   if(!id){skipped.push(i+1);continue}
   if(m.has(id))duplicates++;
   put(m,id,name);
@@ -710,6 +713,8 @@ const take=t=>{
  t=String(t).replace(/^\ufeff/,'').replace(/\r\n?/g,'\n').trimStart();
  if(/^財產盤點手機名單[ \t]*(?:\n|$)/.test(t)){phoneList(t.split('\n'));return}
  if(/^財產盤點 掃描結果/.test(t)){tell('這是掃描結果。請選電腦外掛下載的「手機名單」。','bad');return}
+ /* 沒有 Tab、也沒有標題列，而且每行都以編號開頭：當成名單逐行讀 */
+ const lines=t.split('\n').filter(l=>l.trim());if(!t.includes('\t')&&lines.length&&lines.every(l=>ROW.test(l)&&!/^\s*[\d-]+\s*,/.test(l))){phoneList(lines,0);return}
  load(table(t.includes('\t')?t.split('\n').map(row=>row.split('\t')):csv(t)));
 };
 const tell=(t,k='')=>{
@@ -751,7 +756,7 @@ const finish=()=>{clearTimeout(returnTimer);selecting=false;remember('')};
 const readFile=()=>{endDirect();return importFile(pick.files?.[0])};
 const importFile=async f=>{
  if(reading)return;
- if(!f){finish();tell('沒有收到檔案。請先把 .txt 存到手機的「下載」資料夾再選取，或改用 QR code。（代碼 B1）','bad');return}
+ if(!f){finish();tell('沒有收到檔案。請先把檔案存到手機的「下載」資料夾再選取，或改用 QR code。（代碼 B1）','bad');return}
  clearTimeout(returnTimer);selecting=false;handledFile=f;reading=true;remember('read');
  // 先取得檔案再讀取。讀取完成前不重設或停用檔案欄位。
  const controls=[$('openTxt'),$('readFile'),$('load'),$('beam'),$('wipe')];
@@ -789,7 +794,7 @@ const endDirect=()=>{
 };
 stopWait.onclick=()=>{
  endDirect();
- tell('已停止等待。請改用下方的一般選檔，或貼上名單。');
+ tell('已停止等待。請用「選擇名單檔案」，或貼上名單。');
 };
 if(window.isSecureContext&&typeof window.showOpenFilePicker==='function'){
  direct.hidden=false;$('alternate').hidden=false;
@@ -801,7 +806,7 @@ if(window.isSecureContext&&typeof window.showOpenFilePicker==='function'){
   direct.disabled=true;stopWait.hidden=false;
   $('importResult').hidden=true;
   remember('direct');
-  tell('等待手機傳回檔案。選好後如果一直停在這裡，請按「停止等待」，再用下方的一般選檔。（代碼 A1）');
+  tell('等待手機傳回檔案。選好後如果一直停在這裡，請按「停止等待」，再用「選擇名單檔案」。（代碼 A1）');
   let stage='A1';
   try{
    const [handle]=await window.showOpenFilePicker({
@@ -820,9 +825,9 @@ if(window.isSecureContext&&typeof window.showOpenFilePicker==='function'){
    if(activePicker!==attempt)return;
    endDirect();
    if(stage==='A1'&&e?.name==='AbortError'){
-    tell('沒有選取檔案，原名單沒有變更。如果您已經選了檔案，請改用一般選檔。（代碼 A1）');return;
+    tell('沒有選取檔案，原名單沒有變更。如果您已經選了檔案，請改用「選擇名單檔案」。（代碼 A1）');return;
    }
-   tell((stage==='A1'?'這裡不能直接開啟檔案，請改用下方的一般選檔。':'拿不到檔案內容。請把名單存到手機的「下載」資料夾，再用一般選檔。')+`（代碼 ${stage}）`,'bad');
+   tell((stage==='A1'?'這裡不能直接開啟檔案，請改用「選擇名單檔案」。':'拿不到檔案內容。請把名單存到手機的「下載」資料夾，再用「選擇名單檔案」。')+`（代碼 ${stage}）`,'bad');
   }
  };
 }
